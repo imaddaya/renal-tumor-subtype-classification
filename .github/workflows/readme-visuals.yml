@@ -1,0 +1,46 @@
+name: README visuals
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/readme-visuals.yml
+      - scripts/readme-visuals.mjs
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VITE_TMDB_ACCESS_TOKEN: documentation-fixture
+      NEXT_PUBLIC_BACKEND_URL: http://127.0.0.1:8000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install application dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Install capture tools
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Start application
+        working-directory: frontend
+        run: |
+          npm run dev -- --host 127.0.0.1 > /tmp/readme-frontend.log 2>&1 &
+          for attempt in {1..120}; do
+            if curl -fsS http://127.0.0.1:5173 > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/readme-frontend.log
+          exit 1
+      - name: Capture walkthrough
+        run: node scripts/readme-visuals.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: readme-visuals
+          path: docs/screenshots/
+          if-no-files-found: error
